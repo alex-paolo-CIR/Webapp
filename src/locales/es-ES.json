@@ -1417,6 +1417,14 @@
     "modulePredicted": "Prevista",
     "moduleWeightUe": "{{weight}}% UE",
     "predict": "Predecir",
+    "modulePrediction": {
+      "title": "Notas objetivo",
+      "goal": "Media objetivo del módulo",
+      "projected": "Media prevista de {{average}}/20",
+      "impossible": "Objetivo inalcanzable. Máximo de {{average}}/20",
+      "apply": "Usar estas notas",
+      "applied": "Notas aplicadas"
+    },
     "goalQuestion": "¿Qué media buscas?",
     "ectsProgress": "Progreso ECTS",
     "ectsOfTotal": "{{earned}} / {{total}} ECTS",

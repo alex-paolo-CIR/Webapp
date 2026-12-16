@@ -1417,6 +1417,14 @@
     "modulePredicted": "Moyenne prévue",
     "moduleWeightUe": "{{weight}}% UE",
     "predict": "Prédire",
+    "modulePrediction": {
+      "title": "Notes à viser",
+      "goal": "Moyenne cible du module",
+      "projected": "Moyenne prévue de {{average}}/20",
+      "impossible": "Objectif hors d’atteinte. Maximum de {{average}}/20",
+      "apply": "Utiliser ces notes",
+      "applied": "Notes appliquées"
+    },
     "goalQuestion": "Quelle moyenne vises-tu ?",
     "ectsProgress": "Progression ECTS",
     "ectsOfTotal": "{{earned}} / {{total}} ECTS",

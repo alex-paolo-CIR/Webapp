@@ -269,6 +269,68 @@ export type EvaluatedModule = {
     completionPct: number;
 };
 
+const MODULE_PREDICTION_TARGETS: Record<Isen3EvalType, number> = {
+    TP1: 16,
+    TP2: 16,
+    PROJ: 14,
+    SOUT: 14,
+    EI: 12,
+    CC1: 12,
+    CC2: 12,
+    EF: 0,
+};
+
+export function predictModuleGrades(mod: EvaluatedModule, target: number) {
+    const remaining = mod.slots.filter(
+        ({ realAverage, slot }) => realAverage === null && slot.weight > 0
+    );
+    if (!isGradedModule(mod.module) || remaining.length === 0) return null;
+
+    const simulated: SimulatedGradesMap = Object.fromEntries(
+        remaining.map(({ slot }) => [slot.id, 0])
+    );
+    const totalWeight = mod.slots.reduce((sum, { slot }) => sum + slot.weight, 0);
+    let points = mod.slots.reduce(
+        (sum, { realAverage, slot }) => sum + (realAverage ?? 0) * slot.weight,
+        0
+    );
+    const targetPoints = clampGrade(target) * totalWeight;
+
+    // Scale each stage together so a lower goal still favors TP over DS.
+    // Raise the usual targets only when they cannot suffice with a 20 on EF.
+    const stages = [
+        (type: Isen3EvalType) => MODULE_PREDICTION_TARGETS[type],
+        (type: Isen3EvalType) => type === "EF" ? 20 : MODULE_PREDICTION_TARGETS[type],
+        () => 20,
+    ];
+    for (const ceiling of stages) {
+        const missing = targetPoints - points;
+        if (missing <= EPS) break;
+
+        const capacity = remaining.reduce(
+            (sum, { slot }) => sum + (ceiling(slot.type) - simulated[slot.id]) * slot.weight,
+            0
+        );
+        if (capacity <= EPS) continue;
+
+        const fraction = Math.min(1, missing / capacity);
+        for (const { slot } of remaining) {
+            const previous = simulated[slot.id];
+            const limit = ceiling(slot.type);
+            const proposed = previous + (limit - previous) * fraction;
+            const grade = Math.min(limit, Math.ceil((proposed - EPS) * 100) / 100);
+            simulated[slot.id] = grade;
+            points += (grade - previous) * slot.weight;
+        }
+    }
+
+    return {
+        simulated,
+        average: points / totalWeight,
+        achievable: points >= targetPoints - EPS,
+    };
+}
+
 export type EvaluatedUe = {
     ue: Isen3Ue;
     modules: EvaluatedModule[];

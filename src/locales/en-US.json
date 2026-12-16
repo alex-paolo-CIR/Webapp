@@ -1418,6 +1418,14 @@
     "modulePredicted": "Projected",
     "moduleWeightUe": "{{weight}}% UE",
     "predict": "Predict",
+    "modulePrediction": {
+      "title": "Grade targets",
+      "goal": "Target module average",
+      "projected": "Projected average of {{average}}/20",
+      "impossible": "Target out of reach. Maximum of {{average}}/20",
+      "apply": "Use these grades",
+      "applied": "Grades applied"
+    },
     "goalQuestion": "What average are you aiming for?",
     "ectsProgress": "ECTS progress",
     "ectsOfTotal": "{{earned}} / {{total}} ECTS",

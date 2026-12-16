@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronDown, Lock, Pencil, X } from "lucide-react";
+import { ChevronDown, Lock, Pencil, Target, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Isen3EvalType } from "@/lib/data/isen3-curriculum";
 import {
     parseValue,
+    predictModuleGrades,
     type EvaluatedModule,
     type EvaluatedSlot,
     type EvaluatedUe,
+    type SimulatedGradesMap,
 } from "@/lib/utils/isen3-grades";
 import { fadeIn, staggerGroup } from "@/lib/motion";
 import { cn } from "@/lib/utils/cn";
@@ -56,6 +58,85 @@ function hasRemainingSlots(ue: EvaluatedUe): boolean {
     );
 }
 
+function ModulePrediction({
+    mod,
+    onApplyPrediction,
+}: {
+    mod: EvaluatedModule;
+    onApplyPrediction: (grades: SimulatedGradesMap) => void;
+}) {
+    const { t } = useTranslation();
+    const [target, setTarget] = useState<number | null>(10);
+    const prediction = target === null ? null : predictModuleGrades(mod, target);
+    const remaining = mod.slots.filter(({ realAverage }) => realAverage === null);
+    const allTypes = mod.slots.map(({ slot }) => slot.type);
+    const applied = prediction && remaining.every(
+        ({ slot, simulatedValue }) => prediction.simulated[slot.id] === simulatedValue
+    );
+
+    return (
+        <details className="group mt-2.5 rounded-2xl border border-black/[0.08] bg-black/[0.035] dark:border-white/[0.09] dark:bg-white/[0.07]">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-2xl px-3 text-xs font-bold text-mauria-accent focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+                <Target aria-hidden="true" className="h-4 w-4" />
+                {t("isen3Page.modulePrediction.title")}
+                <ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 group-open:rotate-180" />
+            </summary>
+            <div className="space-y-2.5 px-3 pb-3">
+                <label className="flex items-center justify-between gap-2 text-xs font-semibold">
+                    {t("isen3Page.modulePrediction.goal")}
+                    <span className="flex items-center gap-1 rounded-xl border border-black/[0.10] bg-mauria-card px-2.5 py-1 focus-within:ring-2 focus-within:ring-mauria-accent/30 dark:border-white/[0.12]">
+                        <LiveGradeInput
+                            value={target}
+                            onChangeValue={setTarget}
+                            className="w-12 bg-transparent text-right font-extrabold"
+                        />
+                        <span className="text-muted-foreground">/20</span>
+                    </span>
+                </label>
+                {prediction && (
+                    <>
+                        <p
+                            role="status"
+                            className={cn(
+                                "text-xs font-semibold",
+                                prediction.achievable ? "text-muted-foreground" : "text-destructive"
+                            )}
+                        >
+                            {t(
+                                prediction.achievable
+                                    ? "isen3Page.modulePrediction.projected"
+                                    : "isen3Page.modulePrediction.impossible",
+                                { average: fmt(prediction.average) }
+                            )}
+                        </p>
+                        {prediction.achievable && (
+                            <>
+                                <ul className="flex flex-wrap gap-1.5">
+                                    {remaining.map(({ slot }) => (
+                                        <li key={slot.id} className="rounded-lg bg-mauria-card px-2 py-1 text-xs font-semibold tabular-nums">
+                                            {t(`isen3Page.evalShortTypes.${getShortEvalKey(slot.type, allTypes)}`)}
+                                            {" · "}
+                                            <span className="text-mauria-accent">{fmt(prediction.simulated[slot.id])}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <button
+                                    type="button"
+                                    disabled={Boolean(applied)}
+                                    onClick={() => onApplyPrediction(prediction.simulated)}
+                                    className="min-h-9 cursor-pointer rounded-xl bg-mauria-accent/15 px-3 text-xs font-bold text-mauria-accent disabled:cursor-default disabled:text-muted-foreground"
+                                >
+                                    {t(applied ? "isen3Page.modulePrediction.applied" : "isen3Page.modulePrediction.apply")}
+                                </button>
+                            </>
+                        )}
+                    </>
+                )}
+            </div>
+        </details>
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Bloc module (Matière + double pilule + grille de tuiles + tiroir inline)
 // ---------------------------------------------------------------------------
@@ -68,6 +149,7 @@ function ModuleSection({
     onSelectRealSlot,
     onCloseDrawer,
     onSimulate,
+    onApplyPrediction,
 }: {
     mod: EvaluatedModule;
     activeSlotId: string | null;
@@ -76,6 +158,7 @@ function ModuleSection({
     onSelectRealSlot: (slotId: string) => void;
     onCloseDrawer: () => void;
     onSimulate: (slotId: string, value: number | null) => void;
+    onApplyPrediction: (grades: SimulatedGradesMap) => void;
 }) {
     const { t } = useTranslation();
     const graded = isGradedModule(mod);
@@ -246,6 +329,10 @@ function ModuleSection({
                     );
                 })}
             </div>
+
+            {mod.slots.some(({ realAverage }) => realAverage === null) && (
+                <ModulePrediction mod={mod} onApplyPrediction={onApplyPrediction} />
+            )}
 
             {/* Tiroir d'édition inline pour une épreuve simulée */}
             {editingSlot && (
@@ -439,6 +526,7 @@ function UeCard({
     onSelectRealSlot,
     onCloseDrawer,
     onSimulate,
+    onApplyPrediction,
     onUeGoalChange,
 }: {
     ue: EvaluatedUe;
@@ -451,6 +539,7 @@ function UeCard({
     onSelectRealSlot: (slotId: string) => void;
     onCloseDrawer: () => void;
     onSimulate: (slotId: string, value: number | null) => void;
+    onApplyPrediction: (grades: SimulatedGradesMap) => void;
     onUeGoalChange: (ue: EvaluatedUe, goal: number | null) => void;
 }) {
     const { t } = useTranslation();
@@ -668,6 +757,7 @@ function UeCard({
                                 onSelectRealSlot={onSelectRealSlot}
                                 onCloseDrawer={onCloseDrawer}
                                 onSimulate={onSimulate}
+                                onApplyPrediction={onApplyPrediction}
                             />
                         ))}
                     </div>
@@ -685,6 +775,7 @@ export type Isen3GradesTableProps = {
     ues: EvaluatedUe[];
     ueTargets: Record<string, number>;
     onSimulate: (slotId: string, value: number | null) => void;
+    onApplyPrediction: (grades: SimulatedGradesMap) => void;
     onUeGoalChange: (ue: EvaluatedUe, goal: number | null) => void;
     /** Owned by the page so a remount does not reopen a card. */
     openIds: Record<string, boolean>;
@@ -695,6 +786,7 @@ export function Isen3GradesTable({
     ues,
     ueTargets,
     onSimulate,
+    onApplyPrediction,
     onUeGoalChange,
     openIds,
     onToggleOpen,
@@ -747,6 +839,7 @@ export function Isen3GradesTable({
                         onSelectRealSlot={handleSelectRealSlot}
                         onCloseDrawer={handleCloseDrawer}
                         onSimulate={onSimulate}
+                        onApplyPrediction={onApplyPrediction}
                         onUeGoalChange={onUeGoalChange}
                     />
                 </motion.div>

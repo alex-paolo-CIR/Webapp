@@ -325,6 +325,10 @@ export function Isen3Page() {
         });
     };
 
+    const handleApplyPrediction = (grades: SimulatedGradesMap) => {
+        setActiveSimulated((prev) => ({ ...prev, ...grades }));
+    };
+
     // Quand l'élève tape une note dans "Quelle moyenne vises-tu ?",
     // remplit directement les épreuves restantes de l'UE avec la note exacte
     // nécessaire (ou les efface si le champ est vidé).
@@ -738,6 +742,7 @@ export function Isen3Page() {
                                 ues={summary.ues}
                                 ueTargets={ueTargets}
                                 onSimulate={handleSimulate}
+                                onApplyPrediction={handleApplyPrediction}
                                 onUeGoalChange={handleUeGoalChange}
                                 openIds={openUeIds}
                                 onToggleOpen={handleToggleUe}
