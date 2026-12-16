@@ -269,18 +269,53 @@ export type EvaluatedModule = {
     completionPct: number;
 };
 
-const MODULE_PREDICTION_TARGETS: Record<Isen3EvalType, number> = {
-    TP1: 16,
-    TP2: 16,
-    PROJ: 14,
-    SOUT: 14,
-    EI: 12,
-    CC1: 12,
-    CC2: 12,
-    EF: 0,
+const PREDICTION_GROUPS = {
+    TP1: "practical",
+    TP2: "practical",
+    PROJ: "project",
+    SOUT: "project",
+    EI: "coursework",
+    CC1: "coursework",
+    CC2: "coursework",
+    EF: "final",
+} as const satisfies Record<Isen3EvalType, string>;
+
+type PredictionGroup = Exclude<(typeof PREDICTION_GROUPS)[Isen3EvalType], "final">;
+export type ModuleGradeHistory = Record<PredictionGroup, number[]>;
+
+const FALLBACK_MARGIN: Record<PredictionGroup, number> = {
+    practical: 3,
+    project: 1.5,
+    coursework: 0,
 };
 
-export function predictModuleGrades(mod: EvaluatedModule, target: number) {
+export function collectModuleGradeHistory(
+    grades: Grade[],
+    track: Isen3Track,
+    assignments?: ManualGradeAssignments
+): ModuleGradeHistory {
+    const history: ModuleGradeHistory = { practical: [], project: [], coursework: [] };
+    for (const semester of [5, 6] as const) {
+        const { matchedBySlot } = matchGradesToIsen3(grades, semester, track, assignments);
+        for (const ue of getIsen3Ues(semester, track)) {
+            for (const mod of ue.modules) {
+                for (const slot of mod.evals) {
+                    const group = PREDICTION_GROUPS[slot.type];
+                    if (group === "final") continue;
+                    const average = averageOfGrades(matchedBySlot[slot.id] ?? []);
+                    if (average !== null) history[group].push(clampGrade(average));
+                }
+            }
+        }
+    }
+    return history;
+}
+
+export function predictModuleGrades(
+    mod: EvaluatedModule,
+    target: number,
+    history?: ModuleGradeHistory
+) {
     const remaining = mod.slots.filter(
         ({ realAverage, slot }) => realAverage === null && slot.weight > 0
     );
@@ -294,13 +329,31 @@ export function predictModuleGrades(mod: EvaluatedModule, target: number) {
         (sum, { realAverage, slot }) => sum + (realAverage ?? 0) * slot.weight,
         0
     );
-    const targetPoints = clampGrade(target) * totalWeight;
+    const goal = clampGrade(target);
+    const targetPoints = goal * totalWeight;
+    const preferred = (type: Isen3EvalType) => {
+        const group = PREDICTION_GROUPS[type];
+        if (group === "final") return 0;
 
-    // Scale each stage together so a lower goal still favors TP over DS.
-    // Raise the usual targets only when they cannot suffice with a 20 on EF.
+        const fallback = clampGrade(goal + FALLBACK_MARGIN[group]);
+        const inModule = mod.slots
+            .filter(({ slot }) => PREDICTION_GROUPS[slot.type] === group)
+            .flatMap(({ realAverage }) => realAverage === null ? [] : [clampGrade(realAverage)]);
+        const observed = inModule.length > 0 ? inModule : (history?.[group] ?? []);
+        // One goal-based value keeps a sparse history from setting a hard target.
+        const estimate = observed.reduce((sum, grade) => sum + grade, fallback) /
+            (observed.length + 1);
+        return Math.round(estimate * 100) / 100;
+    };
+    const ceilings = Object.fromEntries(
+        remaining.map(({ slot }) => [slot.id, preferred(slot.type)])
+    );
+
+    // Cover as much as possible at the estimated non-final grades, then
+    // calculate the lowest final that closes the gap at those grades.
     const stages = [
-        (type: Isen3EvalType) => MODULE_PREDICTION_TARGETS[type],
-        (type: Isen3EvalType) => type === "EF" ? 20 : MODULE_PREDICTION_TARGETS[type],
+        (slot: Isen3EvalSlot) => ceilings[slot.id],
+        (slot: Isen3EvalSlot) => slot.type === "EF" ? 20 : ceilings[slot.id],
         () => 20,
     ];
     for (const ceiling of stages) {
@@ -308,7 +361,7 @@ export function predictModuleGrades(mod: EvaluatedModule, target: number) {
         if (missing <= EPS) break;
 
         const capacity = remaining.reduce(
-            (sum, { slot }) => sum + (ceiling(slot.type) - simulated[slot.id]) * slot.weight,
+            (sum, { slot }) => sum + (ceiling(slot) - simulated[slot.id]) * slot.weight,
             0
         );
         if (capacity <= EPS) continue;
@@ -316,7 +369,7 @@ export function predictModuleGrades(mod: EvaluatedModule, target: number) {
         const fraction = Math.min(1, missing / capacity);
         for (const { slot } of remaining) {
             const previous = simulated[slot.id];
-            const limit = ceiling(slot.type);
+            const limit = ceiling(slot);
             const proposed = previous + (limit - previous) * fraction;
             const grade = Math.min(limit, Math.ceil((proposed - EPS) * 100) / 100);
             simulated[slot.id] = grade;

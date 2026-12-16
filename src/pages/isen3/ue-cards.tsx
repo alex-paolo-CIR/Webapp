@@ -9,6 +9,7 @@ import {
     type EvaluatedModule,
     type EvaluatedSlot,
     type EvaluatedUe,
+    type ModuleGradeHistory,
     type SimulatedGradesMap,
 } from "@/lib/utils/isen3-grades";
 import { fadeIn, staggerGroup } from "@/lib/motion";
@@ -60,14 +61,16 @@ function hasRemainingSlots(ue: EvaluatedUe): boolean {
 
 function ModulePrediction({
     mod,
+    history,
     onApplyPrediction,
 }: {
     mod: EvaluatedModule;
+    history: ModuleGradeHistory;
     onApplyPrediction: (grades: SimulatedGradesMap) => void;
 }) {
     const { t } = useTranslation();
     const [target, setTarget] = useState<number | null>(10);
-    const prediction = target === null ? null : predictModuleGrades(mod, target);
+    const prediction = target === null ? null : predictModuleGrades(mod, target, history);
     const remaining = mod.slots.filter(({ realAverage }) => realAverage === null);
     const allTypes = mod.slots.map(({ slot }) => slot.type);
     const applied = prediction && remaining.every(
@@ -143,6 +146,7 @@ function ModulePrediction({
 
 function ModuleSection({
     mod,
+    moduleGradeHistory,
     activeSlotId,
     inspectedRealSlotId,
     onSelectSimSlot,
@@ -152,6 +156,7 @@ function ModuleSection({
     onApplyPrediction,
 }: {
     mod: EvaluatedModule;
+    moduleGradeHistory: ModuleGradeHistory;
     activeSlotId: string | null;
     inspectedRealSlotId: string | null;
     onSelectSimSlot: (slot: EvaluatedSlot) => void;
@@ -331,7 +336,7 @@ function ModuleSection({
             </div>
 
             {mod.slots.some(({ realAverage }) => realAverage === null) && (
-                <ModulePrediction mod={mod} onApplyPrediction={onApplyPrediction} />
+                <ModulePrediction mod={mod} history={moduleGradeHistory} onApplyPrediction={onApplyPrediction} />
             )}
 
             {/* Tiroir d'édition inline pour une épreuve simulée */}
@@ -517,6 +522,7 @@ function ModuleSection({
 
 function UeCard({
     ue,
+    moduleGradeHistory,
     isOpen,
     onToggle,
     ueTarget,
@@ -530,6 +536,7 @@ function UeCard({
     onUeGoalChange,
 }: {
     ue: EvaluatedUe;
+    moduleGradeHistory: ModuleGradeHistory;
     isOpen: boolean;
     onToggle: () => void;
     ueTarget: number | null;
@@ -751,6 +758,7 @@ function UeCard({
                             <ModuleSection
                                 key={mod.module.id}
                                 mod={mod}
+                                moduleGradeHistory={moduleGradeHistory}
                                 activeSlotId={activeSlotId}
                                 inspectedRealSlotId={inspectedRealSlotId}
                                 onSelectSimSlot={onSelectSimSlot}
@@ -773,6 +781,7 @@ function UeCard({
 
 export type Isen3GradesTableProps = {
     ues: EvaluatedUe[];
+    moduleGradeHistory: ModuleGradeHistory;
     ueTargets: Record<string, number>;
     onSimulate: (slotId: string, value: number | null) => void;
     onApplyPrediction: (grades: SimulatedGradesMap) => void;
@@ -784,6 +793,7 @@ export type Isen3GradesTableProps = {
 
 export function Isen3GradesTable({
     ues,
+    moduleGradeHistory,
     ueTargets,
     onSimulate,
     onApplyPrediction,
@@ -830,6 +840,7 @@ export function Isen3GradesTable({
                 <motion.div key={ue.ue.id} variants={fadeIn}>
                     <UeCard
                         ue={ue}
+                        moduleGradeHistory={moduleGradeHistory}
                         isOpen={Boolean(openIds[ue.ue.id])}
                         onToggle={() => onToggleOpen(ue.ue.id)}
                         ueTarget={ueTargets[ue.ue.id] ?? null}

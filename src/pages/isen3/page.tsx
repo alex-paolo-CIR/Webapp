@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils/cn";
 import type { Grade } from "@/types/aurion";
 import type { Isen3Semester, Isen3Track } from "@/lib/data/isen3-curriculum";
 import {
+    collectModuleGradeHistory,
     computeIsen3Summary,
     computeNeededGradeForUe,
     createIsen3DemoGrades,
@@ -205,6 +206,13 @@ export function Isen3Page() {
         () => (isDemo ? createIsen3DemoGrades(semester, track) : []),
         [isDemo, semester, track]
     );
+
+    const moduleGradeHistory = useMemo(() => {
+        const source = isDemo
+            ? ([5, 6] as const).flatMap((s) => createIsen3DemoGrades(s, track))
+            : grades;
+        return collectModuleGradeHistory(source, track, isDemo ? undefined : manualAssignments);
+    }, [grades, isDemo, manualAssignments, track]);
 
     const activeSimulated = isDemo ? demoSimulated : simulated;
     const setActiveSimulated = isDemo ? setDemoSimulated : setSimulated;
@@ -740,6 +748,7 @@ export function Isen3Page() {
                             <Isen3GradesTable
                                 key={`${semester}-${track}-${isDemo ? "demo" : "real"}`}
                                 ues={summary.ues}
+                                moduleGradeHistory={moduleGradeHistory}
                                 ueTargets={ueTargets}
                                 onSimulate={handleSimulate}
                                 onApplyPrediction={handleApplyPrediction}
